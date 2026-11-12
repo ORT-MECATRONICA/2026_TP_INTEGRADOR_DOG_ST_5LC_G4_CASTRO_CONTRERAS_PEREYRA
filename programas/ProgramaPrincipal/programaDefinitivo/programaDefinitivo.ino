@@ -31,8 +31,8 @@ const uint8_t name_device = 134;
 unsigned long now = millis();    /// valor actual
 unsigned long lastMeasure1 = 0;  /// variable para contar el tiempo actual
 unsigned long lastMeasure2 = 0;  /// variable para contar el tiempo actual
-unsigned long interval_envio = 30000;  // Intervalo de envio de datos mqtt. Valor inicial
-const unsigned long interval_leeo = 60000;   // Intervalo de lectura de datos y guardado en la cola. Valor inicial
+unsigned long interval_envio = 30000;      // Intervalo de envio de datos mqtt. Valor inicial
+const unsigned long interval_leeo = 60000; // Intervalo de lectura de datos y guardado en la cola. Valor inicial
 
 // Time
 long unsigned int timestamp;  // hora
@@ -64,13 +64,13 @@ Preferences preferences;
 // Estructura de datos
 typedef struct {
   long time;
-  float t1;   // temperatura en grados
-  float P1;   // valor presion en hPa
-  float luz;  // valor entre 0 y 100% 
-  float G1;   // valor gas entre 0 y 100% 
-  float cor;  // valor corriente en mA
-  bool pre;   // Lectura sensores de presencia 1 presencia 0 no presencia
-  bool oct;   // Lectura sensores de optoacoplador 1 presencia 0 no presencia
+  float t1;    // temperatura en grados
+  float P1;    // valor presion en hPa
+  float luz;   // valor entre 0 y 100% 
+  float G1;    // valor gas entre 0 y 100% 
+  float cor;   // valor corriente en mA
+  bool pre;    // Lectura sensores de presencia 1 presencia 0 no presencia
+  bool oct;    // Lectura sensores de optoacoplador 1 presencia 0 no presencia
   bool Alarma; // si se supera un umbral
 } estructura;
 
@@ -434,64 +434,78 @@ void loop() {
       break;
 
     case(soltarPulsador):
-      if (ultimoPulso1 == true) { // Botón 1: Retroceder en menú o Aumentar umbral
-        ultimoPulso1 = false;
-        if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
-          int idx = estadoPrevio - MN0;
-          estadoActual = (estadoPrograma)(MN0 + (idx + 8) % 9);
-        } else {
-          switch (estadoPrevio) {
-            case GMT0:         estadoActual = GMT1; break;
-            case MQTT0:        estadoActual = MQTT1; break;
-            case temperatura0: estadoActual = temperatura1; break;
-            case presion0:     estadoActual = presion1; break;
-            case gas0:         estadoActual = gas1; break;
-            case luz0:         estadoActual = luz1; break;
-            case corriente0:   estadoActual = corriente1; break;
-            case presencia0:   estadoActual = presencia1; break;
-            default:           break;
+      // 1. Esperar a que todos los botones estén sueltos (HIGH)
+      if (digitalRead(B1) == HIGH && digitalRead(B2) == HIGH && digitalRead(B3) == HIGH) {
+        if (tiempoLiberacion == 0) {
+          tiempoLiberacion = millis(); // Inicia antirrebote al soltar
+        }
+        // 2. Una vez soltado y estabilizado, ejecutar la acción una sola vez
+        if (millis() - tiempoLiberacion >= ESPERA_PULSO) {
+          tiempoLiberacion = 0;
+
+          if (ultimoPulso1 == true) { // Botón 1: Retroceder en menú o Aumentar umbral
+            ultimoPulso1 = false;
+            if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
+              int idx = estadoPrevio - MN0;
+              estadoActual = (estadoPrograma)(MN0 + (idx + 8) % 9);
+            } else {
+              switch (estadoPrevio) {
+                case GMT0:         estadoActual = GMT1; break;
+                case MQTT0:        estadoActual = MQTT1; break;
+                case temperatura0: estadoActual = temperatura1; break;
+                case presion0:     estadoActual = presion1; break;
+                case gas0:         estadoActual = gas1; break;
+                case luz0:         estadoActual = luz1; break;
+                case corriente0:   estadoActual = corriente1; break;
+                case presencia0:   estadoActual = presencia1; break;
+                default:           estadoActual = estadoPrevio; break;
+              }
+            }
+          }
+          else if (ultimoPulso2 == true) { // Botón 2: Avanzar en menú o Disminuir umbral
+            ultimoPulso2 = false;
+            if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
+              int idx = estadoPrevio - MN0;
+              estadoActual = (estadoPrograma)(MN0 + (idx + 1) % 9);
+            } else {
+              switch (estadoPrevio) {
+                case GMT0:         estadoActual = GMT2; break;
+                case MQTT0:        estadoActual = MQTT2; break;
+                case temperatura0: estadoActual = temperatura2; break;
+                case presion0:     estadoActual = presion2; break;
+                case gas0:         estadoActual = gas2; break;
+                case luz0:         estadoActual = luz2; break;
+                case corriente0:   estadoActual = corriente2; break;
+                case presencia0:   estadoActual = presencia2; break;
+                default:           estadoActual = estadoPrevio; break;
+              }
+            }
+          }
+          else if (ultimoPulso3 == true) { // Botón 3: Seleccionar o Volver guardando a MN0
+            ultimoPulso3 = false;
+            if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
+              switch (estadoPrevio) {
+                case MN0: estadoActual = guia; break;
+                case MN1: estadoActual = GMT0; break;
+                case MN2: estadoActual = MQTT0; break;
+                case MN3: estadoActual = temperatura0; break;
+                case MN4: estadoActual = presion0; break;
+                case MN5: estadoActual = gas0; break;
+                case MN6: estadoActual = luz0; break;
+                case MN7: estadoActual = corriente0; break;
+                case MN8: estadoActual = presencia0; break;
+                default:  break;
+              }
+            } else {
+              // Al salir de cualquier submenú hacia el menú principal, guardamos preferencias
+              guardarPreferencias();
+              estadoActual = MN0;
+            }
           }
         }
-      }
-      else if (ultimoPulso2 == true) { // Botón 2: Avanzar en menú o Disminuir umbral
-        ultimoPulso2 = false;
-        if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
-          int idx = estadoPrevio - MN0;
-          estadoActual = (estadoPrograma)(MN0 + (idx + 1) % 9);
-        } else {
-          switch (estadoPrevio) {
-            case GMT0:         estadoActual = GMT2; break;
-            case MQTT0:        estadoActual = MQTT2; break;
-            case temperatura0: estadoActual = temperatura1; break;
-            case presion0:     estadoActual = presion2; break;
-            case gas0:         estadoActual = gas1; break;
-            case luz0:         estadoActual = luz2; break;
-            case corriente0:   estadoActual = corriente1; break;
-            case presencia0:   estadoActual = presencia2; break;
-            default:           break;
-          }
-        }
-      }
-      else if (ultimoPulso3 == true) { // Botón 3: Seleccionar o Volver guardando a MN0
-        ultimoPulso3 = false;
-        if (estadoPrevio >= MN0 && estadoPrevio <= MN8) {
-          switch (estadoPrevio) {
-            case MN0: estadoActual = guia; break;
-            case MN1: estadoActual = GMT0; break;
-            case MN2: estadoActual = MQTT0; break;
-            case MN3: estadoActual = temperatura0; break;
-            case MN4: estadoActual = presion0; break;
-            case MN5: estadoActual = gas0; break;
-            case MN6: estadoActual = luz0; break;
-            case MN7: estadoActual = corriente0; break;
-            case MN8: estadoActual = presencia0; break;
-            default: break;
-          }
-        } else {
-          // Al salir de cualquier submenú hacia el menú principal, guardamos preferencias
-          guardarPreferencias();
-          estadoActual = MN0;
-        }
+      } else {
+        // Si todavía hay algún botón presionado (o rebotando), reinicia el contador
+        tiempoLiberacion = 0;
       }
       break;
 
