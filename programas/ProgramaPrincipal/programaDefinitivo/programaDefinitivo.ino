@@ -164,6 +164,7 @@ ld2410 radar;
 // Variables de tiempo y rebote
 unsigned long tiempoActual;
 unsigned long tiempoAnterior = 0;
+unsigned long ultimoRefrescoLCD = 0;
 bool ultimoPulso1 = false;
 bool ultimoPulso2 = false;
 bool ultimoPulso3 = false;
@@ -392,15 +393,17 @@ void setup() {
   pinMode(B3, INPUT);  
   pinMode(OPTO, INPUT_PULLUP);
 
-  // 1. Asignar Wire (bus predeterminado de la pantalla LCD) a GPIO 18 y 19
+  // --- CORRECCIÓN BUS I2C Y LCD ---
+  delay(100); // Esperar estabilización eléctrica del LCD
   Wire.begin(SDA5V, SCL5V);
-
-  // 2. Asignar Wire1 a los sensores de 3.3V (BMP280 e INA219) en GPIO 21 y 22
-  Wire1.begin(SDA3V, SCL3V);
-
-  // Inicialización de pantalla LCD en el bus Wire (GPIO 18 y 19)
-  lcd.init();          
+  lcd.init();               // Internamente llama a Wire.begin() y resetea a GPIO 21/22
+  Wire.begin(SDA5V, SCL5V); // Reasignamos Wire a GPIO 18 y 19
+  lcd.begin(16, 2);         // Enviamos comandos de inicio HD44780 por GPIO 18 y 19
   lcd.backlight();
+  lcd.clear();
+
+  // Asignar Wire1 a los sensores de 3.3V (BMP280 e INA219) en GPIO 21 y 22
+  Wire1.begin(SDA3V, SCL3V);
 
   while (!bmp.begin(0x76)) {
     Serial.println("Esperando sensor BMP280...");
@@ -633,42 +636,53 @@ void loop() {
 
     // --- Submenú GMT ---
     case (GMT0):
-      lcd.setCursor(0, 0);
-      lcd.print("GMT (+/-1h)     ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(gmtOffset_sec / 3600);
-      lcd.print("h R:");
-      lcd.print(gmtOffset_sec / 3600);
-      lcd.print("h   ");
+      if (estadoPrevio != GMT0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = GMT0;
+        lcd.setCursor(0, 0);
+        lcd.print("GMT (+/-1h)     ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(gmtOffset_sec / 3600);
+        lcd.print("h R:");
+        lcd.print(gmtOffset_sec / 3600);
+        lcd.print("h    ");
+      }
       pulsosMenu();
       break;
 
     case (GMT1):
       gmtOffset_sec += (VARIACION_UMBRAL_GMT * 3600);
+      estadoPrevio = GMT1;
       estadoActual = GMT0;
       break;
 
     case (GMT2):
       gmtOffset_sec -= (VARIACION_UMBRAL_GMT * 3600);
+      estadoPrevio = GMT2;
       estadoActual = GMT0;
       break;
 
     // --- Submenú MQTT ---
     case (MQTT0):
-      lcd.setCursor(0, 0);
-      lcd.print("MQTT (+/-5s)    ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(interval_envio / 1000);
-      lcd.print("s R:");
-      lcd.print(interval_envio / 1000);
-      lcd.print("s   ");
+      if (estadoPrevio != MQTT0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = MQTT0;
+        lcd.setCursor(0, 0);
+        lcd.print("MQTT (+/-5s)    ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(interval_envio / 1000);
+        lcd.print("s R:");
+        lcd.print(interval_envio / 1000);
+        lcd.print("s    ");
+      }
       pulsosMenu();
       break;
 
     case (MQTT1):
       interval_envio += (VARIACION_UMBRAL_MQTT * 1000);
+      estadoPrevio = MQTT1;
       estadoActual = MQTT0;
       break;
 
@@ -676,144 +690,181 @@ void loop() {
       if (interval_envio > (VARIACION_UMBRAL_MQTT * 1000)) {
         interval_envio -= (VARIACION_UMBRAL_MQTT * 1000);
       }
+      estadoPrevio = MQTT2;
       estadoActual = MQTT0;
       break;
 
     // --- Submenú Temperatura ---
     case (temperatura0):
-      lcd.setCursor(0, 0);
-      lcd.print("Temp (+/-1C)    ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(UT1);
-      lcd.print("C R:");
-      lcd.print(t1, 1);
-      lcd.print("C  ");
+      if (estadoPrevio != temperatura0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = temperatura0;
+        lcd.setCursor(0, 0);
+        lcd.print("Temp (+/-1C)    ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(UT1);
+        lcd.print("C R:");
+        lcd.print(t1, 1);
+        lcd.print("C   ");
+      }
       pulsosMenu();
       break;
 
     case (temperatura1):
       UT1 += VARIACION_UMBRAL_TEMPERATURA;
+      estadoPrevio = temperatura1;
       estadoActual = temperatura0;
       break;
 
     case (temperatura2):
       UT1 -= VARIACION_UMBRAL_TEMPERATURA;
+      estadoPrevio = temperatura2;
       estadoActual = temperatura0;
       break;
 
     // --- Submenú Presión ---
     case (presion0):
-      lcd.setCursor(0, 0);
-      lcd.print("Pres (+/-1hPa)  ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(UP1);
-      lcd.print(" R:");
-      lcd.print((int)P1);
-      lcd.print("hPa ");
+      if (estadoPrevio != presion0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = presion0;
+        lcd.setCursor(0, 0);
+        lcd.print("Pres (+/-1hPa)  ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(UP1);
+        lcd.print(" R:");
+        lcd.print((int)P1);
+        lcd.print("hPa ");
+      }
       pulsosMenu();
       break;
 
     case (presion1):
       UP1 += VARIACION_UMBRAL_PRESION;
+      estadoPrevio = presion1;
       estadoActual = presion0;
       break;
 
     case (presion2):
       UP1 -= VARIACION_UMBRAL_PRESION;
+      estadoPrevio = presion2;
       estadoActual = presion0;
       break;
 
     // --- Submenú Gas ---
     case (gas0):
-      lcd.setCursor(0, 0);
-      lcd.print("Gas (+/-1%)     ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(UG1);
-      lcd.print("% R:");
-      lcd.print((int)G1);
-      lcd.print("%   ");
+      if (estadoPrevio != gas0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = gas0;
+        lcd.setCursor(0, 0);
+        lcd.print("Gas (+/-1%)     ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(UG1);
+        lcd.print("% R:");
+        lcd.print((int)G1);
+        lcd.print("%    ");
+      }
       pulsosMenu();
       break;
 
     case (gas1):
       if (UG1 < 100) UG1 += VARIACION_UMBRAL_GAS;
+      estadoPrevio = gas1;
       estadoActual = gas0;
       break;
 
     case (gas2):
       if (UG1 > 0) UG1 -= VARIACION_UMBRAL_GAS;
+      estadoPrevio = gas2;
       estadoActual = gas0;
       break;
 
     // --- Submenú Luz ---
     case (luz0):
-      lcd.setCursor(0, 0);
-      lcd.print("Luz (+/-1%)     ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(Uluz);
-      lcd.print("% R:");
-      lcd.print((int)luz);
-      lcd.print("%   ");
+      if (estadoPrevio != luz0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = luz0;
+        lcd.setCursor(0, 0);
+        lcd.print("Luz (+/-1%)     ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(Uluz);
+        lcd.print("% R:");
+        lcd.print((int)luz);
+        lcd.print("%    ");
+      }
       pulsosMenu();
       break;
 
     case (luz1):
       if (Uluz < 100) Uluz += VARIACION_UMBRAL_LUZ;
+      estadoPrevio = luz1;
       estadoActual = luz0;
       break;
 
     case (luz2):
       if (Uluz > 0) Uluz -= VARIACION_UMBRAL_LUZ;
+      estadoPrevio = luz2;
       estadoActual = luz0;
       break;
 
     // --- Submenú Corriente ---
     case (corriente0):
-      lcd.setCursor(0, 0);
-      lcd.print("Cor (+/-1mA)    ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(Ucor);
-      lcd.print("mA R:");
-      lcd.print((int)cor);
-      lcd.print("mA ");
+      if (estadoPrevio != corriente0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = corriente0;
+        lcd.setCursor(0, 0);
+        lcd.print("Cor (+/-1mA)    ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(Ucor);
+        lcd.print("mA R:");
+        lcd.print((int)cor);
+        lcd.print("mA ");
+      }
       pulsosMenu();
       break;
 
     case (corriente1):
       Ucor += VARIACION_UMBRAL_CORRIENTE;
+      estadoPrevio = corriente1;
       estadoActual = corriente0;
       break;
 
     case (corriente2):
       if (Ucor > 0) Ucor -= VARIACION_UMBRAL_CORRIENTE;
+      estadoPrevio = corriente2;
       estadoActual = corriente0;
       break;
 
     // --- Submenú Presencia Humana ---
     case (presencia0):
-      lcd.setCursor(0, 0);
-      lcd.print("Pres (+/-5cm)   ");
-      lcd.setCursor(0, 1);
-      lcd.print("U:");
-      lcd.print(Upre);
-      lcd.print("cm R:");
-      lcd.print(distancia_radar);
-      lcd.print("cm ");
+      if (estadoPrevio != presencia0 || millis() - ultimoRefrescoLCD >= 400) {
+        ultimoRefrescoLCD = millis();
+        estadoPrevio = presencia0;
+        lcd.setCursor(0, 0);
+        lcd.print("Pres (+/-5cm)   ");
+        lcd.setCursor(0, 1);
+        lcd.print("U:");
+        lcd.print(Upre);
+        lcd.print("cm R:");
+        lcd.print(distancia_radar);
+        lcd.print("cm ");
+      }
       pulsosMenu();
       break;
 
     case (presencia1):
       Upre += VARIACION_UMBRAL_PRESENCIA;
+      estadoPrevio = presencia1;
       estadoActual = presencia0;
       break;
 
     case (presencia2):
       if (Upre >= VARIACION_UMBRAL_PRESENCIA) Upre -= VARIACION_UMBRAL_PRESENCIA;
+      estadoPrevio = presencia2;
       estadoActual = presencia0;
       break;
   }
