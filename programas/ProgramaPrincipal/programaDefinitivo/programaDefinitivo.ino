@@ -138,8 +138,8 @@ estadoPrograma estadoPrevio = RST;
 #define LEDR 12
 #define LEDA 13
 #define LEDV 14
-#define B1 5
-#define B2 23
+#define B1 23
+#define B2 5
 #define B3 32
 #define SDA5V 18 // Pin SDA LCD
 #define SCL5V 19 // Pin SCL LCD
